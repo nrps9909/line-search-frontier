@@ -11,4 +11,6 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest -v
       - run: python3 experiment.py
-      - run: git diff --exit-code -- results.csv
+      - run: python3 shift.py
+      - run: python3 build_explorer.py
+      - run: git diff --exit-code -- results.csv shift.csv explorer.html

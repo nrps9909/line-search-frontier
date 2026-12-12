@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Line search | Distribution shift</title>
+<style>
+:root{--ink:#163655;--blue:#145ed0;--red:#b43a5e;--paper:#f0f6fc;--teal:#006759}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;padding:32px;margin:auto}
+header,.tools,.mix,.axis,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:12px}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.15;letter-spacing:-.035em;margin:0}
+p{max-width:78ch;margin:8px 0 20px}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #a9bfd3;border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.tools{justify-content:start;margin-bottom:18px}
+select{margin-left:6px}
+article{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(295px,1fr);background:white;border-radius:18px;overflow:hidden}
+section,aside{padding:26px}
+aside{background:#163655;color:white}
+h2{font-size:18px;margin:0 0 10px}
+.legend{justify-content:start;font-weight:600;gap:20px}
+#a{color:var(--blue)}#b{color:var(--red)}
+svg{display:block;overflow:visible;width:100%;margin:12px 0 0}
+input{display:block;margin:6px 0 3px;width:100%;accent-color:var(--ink);cursor:pointer;height:28px}
+.axis,small,footer{font-size:14px}
+.mix{margin:14px 0 10px}
+.mix button{background:var(--teal);color:white;border:0}
+#cost{font-size:42px;font-weight:650;line-height:1.1}
+#difference{color:#9cf0de;margin:6px 0 24px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td{padding:10px 0;border-top:1px solid #41607c}
+td:last-child{text-align:right;padding-left:6px;font-weight:650}
+tr:last-child{color:#9cf0de}
+small{white-space:pre-line;display:block;overflow-wrap:anywhere}
+aside small{color:#d5e3f7;margin-top:18px}
+footer{margin-top:20px}
+a{color:var(--blue)}
+@media(max-width:780px){article{display:block}main{padding:22px 15px}section,aside{padding:18px}.tools{gap:8px}select{padding:7px}.legend{gap:12px}.mix{font-size:15px}header button{padding:5px 9px}}
+</style>
+<main>
+<header><h1 id="title"></h1><button id="language"></button></header>
+<p id="lead"></p>
+<div class="tools">
+<label><span id="case"></span><select id="scenario"><option value="near-far"></option><option value="left-right"></option></select></label>
+<label><span id="size"></span><select id="radius"></select></label>
+</div>
+<article>
+<section>
+<h2 id="chartTitle"></h2>
+<div class="legend"><span id="a"></span><span id="b"></span></div>
+<svg id="plot" role="img" aria-labelledby="chartTitle a b"></svg>
+<div class="mix"><strong id="weight"></strong><button type="button" id="reset"></button></div>
+<input id="prob" aria-labelledby="weight" type="range" min="0" max="10000" step="1">
+<div class="axis"><span id="zero"></span><span id="full"></span></div>
+<p id="hint"></p>
+<small id="turns"></small>
+</section>
+<aside>
+<h2 id="worst"></h2><div id="cost" aria-live="polite"></div>
+<div id="difference"></div>
+<h2 id="bench"></h2>
+<table><tbody id="table"></tbody></table>
+<small id="finding"></small><small id="guarantee"></small>
+</aside>
+</article>
+<footer><span id="note"></span> <a href="https://github.com/nrps9909/line-search-frontier/blob/main/SHIFT.md" id="method"></a></footer>
+</main>
+<script>
+const data=/* experiment data */[
+{"n":4,"scenario":"near-far","cap":"17/3","first":{"turns":[-2,4,-4],"a":0.0,"b":0.0},"second":{"turns":[-2,4,-4],"a":0.0,"b":0.0},"p":1.0,"exact":"1","fixed":0.0,"mirror":0.0,"specialist":0.0,"optimum":0.0},
+{"n":4,"scenario":"left-right","cap":"17/3","first":{"turns":[-2,4,-4],"a":1.2,"b":0.0},"second":{"turns":[2,-4,4],"a":0.0,"b":1.2},"p":0.5,"exact":"1/2","fixed":1.2,"mirror":0.6,"specialist":0.6,"optimum":0.6},
+{"n":8,"scenario":"near-far","cap":"7","first":{"turns":[-3,8,-8],"a":0.0,"b":0.0},"second":{"turns":[-3,8,-8],"a":0.0,"b":0.0},"p":1.0,"exact":"1","fixed":0.0,"mirror":0.0,"specialist":0.0,"optimum":0.0},
+{"n":8,"scenario":"left-right","cap":"7","first":{"turns":[-3,8,-8],"a":4.65,"b":0.0},"second":{"turns":[3,-8,8],"a":0.0,"b":4.65},"p":0.5,"exact":"1/2","fixed":4.65,"mirror":2.325,"specialist":2.325,"optimum":2.325},
+{"n":16,"scenario":"near-far","cap":"71/9","first":{"turns":[-2,6,-16,16],"a":1.3602941176470589,"b":0.0},"second":{"turns":[-2,8,-16,16],"a":0.3602941176470588,"b":1.0},"p":0.31985294117647056,"exact":"87/272","fixed":1.3602941176470589,"mirror":1.3602941176470589,"specialist":0.8791193341581375,"optimum":0.6801470588235294},
+{"n":16,"scenario":"left-right","cap":"71/9","first":{"turns":[2,-6,16,-16],"a":10.5,"b":0.0},"second":{"turns":[-2,6,-16,16],"a":0.0,"b":10.5},"p":0.5,"exact":"1/2","fixed":10.5,"mirror":5.25,"specialist":5.25,"optimum":5.25},
+{"n":24,"scenario":"near-far","cap":"71/9","first":{"turns":[-3,10,-24,24],"a":0.43,"b":0.0},"second":{"turns":[-2,8,-21,24,-24],"a":0.0,"b":4.263333333333334},"p":0.9083806818181818,"exact":"1279/1408","fixed":0.43,"mirror":0.43,"specialist":0.3906036931818182,"optimum":0.3906036931818182},
+{"n":24,"scenario":"left-right","cap":"71/9","first":{"turns":[3,-10,24,-24],"a":13.75,"b":0.0},"second":{"turns":[-3,10,-24,24],"a":0.0,"b":13.75},"p":0.5,"exact":"1/2","fixed":13.75,"mirror":6.875,"specialist":6.875,"optimum":6.875},
+{"n":32,"scenario":"near-far","cap":"143/17","first":{"turns":[-3,11,-30,32,-32],"a":0.5340909090909091,"b":0.20075757575757575},"second":{"turns":[-2,9,-26,32,-32],"a":0.0,"b":4.484848484848484},"p":0.9308176100628931,"exact":"148/159","fixed":0.5340909090909091,"mirror":0.5340909090909091,"specialist":1.6745491431916413,"optimum":0.4971412235563179},
+{"n":32,"scenario":"left-right","cap":"143/17","first":{"turns":[3,-11,30,-32,32],"a":16.45,"b":0.4375},"second":{"turns":[-3,11,-30,32,-32],"a":0.4375,"b":16.45},"p":0.5,"exact":"1/2","fixed":16.45,"mirror":8.44375,"specialist":9.4125,"optimum":8.44375},
+{"n":48,"scenario":"near-far","cap":"143/17","first":{"turns":[-2,7,-20,48,-48],"a":2.461734693877551,"b":0.0},"second":{"turns":[-1,6,-18,45,-48,48],"a":0.47278911564625853,"b":3.3639455782312924},"p":0.5401111993645751,"exact":"680/1259","fixed":2.461734693877551,"mirror":2.461734693877551,"specialist":2.0290779467445064,"optimum":1.5470408973756302},
+{"n":48,"scenario":"left-right","cap":"143/17","first":{"turns":[-2,7,-20,48,-48],"a":27.875,"b":0.0},"second":{"turns":[2,-7,20,-48,48],"a":0.0,"b":27.875},"p":0.5,"exact":"1/2","fixed":27.875,"mirror":13.9375,"specialist":13.9375,"optimum":13.9375},
+{"n":63,"scenario":"near-far","cap":"95/11","first":{"turns":[-2,9,-27,63,-63],"a":1.3035714285714286,"b":1.2668650793650793},"second":{"turns":[-2,9,-27,62,-63,63],"a":1.035218253968254,"b":4.360615079365079},"p":0.9890823251696665,"exact":"3352/3389","fixed":2.443452380952381,"mirror":2.443452380952381,"specialist":2.1320468539790953,"optimum":1.3006416358714235},
+{"n":63,"scenario":"left-right","cap":"95/11","first":{"turns":[-2,9,-25,63,-63],"a":39.10476190476191,"b":0.0},"second":{"turns":[2,-9,25,-63,63],"a":0.0,"b":39.10476190476191},"p":0.5,"exact":"1/2","fixed":39.10476190476191,"mirror":19.552380952380954,"specialist":19.552380952380954,"optimum":19.552380952380954},
+{"n":64,"scenario":"near-far","cap":"287/33","first":{"turns":[-2,9,-27,64,-64],"a":1.5264423076923077,"b":1.3254807692307693},"second":{"turns":[-3,12,-35,64,-64],"a":0.2668269230769231,"b":10.866346153846154},"p":0.9813932784331182,"exact":"22047/22465","fixed":2.664423076923077,"mirror":2.664423076923077,"specialist":2.3530240028745375,"optimum":1.5030049949494084},
+{"n":64,"scenario":"left-right","cap":"287/33","first":{"turns":[-2,9,-25,64,-64],"a":40.40625,"b":0.0},"second":{"turns":[2,-9,25,-64,64],"a":0.0,"b":40.40625},"p":0.5,"exact":"1/2","fixed":40.40625,"mirror":20.203125,"specialist":20.203125,"optimum":20.203125},
+{"n":65,"scenario":"near-far","cap":"287/33","first":{"turns":[-2,9,-27,65,-65],"a":1.5104895104895104,"b":0.6573426573426573},"second":{"turns":[-3,12,-35,65,-65],"a":0.2951048951048951,"b":10.518881118881119},"p":0.922979797979798,"exact":"731/792","fixed":2.0755244755244755,"mirror":2.0755244755244755,"specialist":1.8783111113499127,"optimum":1.416880341880342},
+{"n":65,"scenario":"left-right","cap":"287/33","first":{"turns":[-2,9,-26,65,-65],"a":39.72923076923077,"b":0.0},"second":{"turns":[2,-9,26,-65,65],"a":0.0,"b":39.72923076923077},"p":0.5,"exact":"1/2","fixed":39.72923076923077,"mirror":19.864615384615384,"specialist":19.864615384615384,"optimum":19.864615384615384},
+{"n":128,"scenario":"near-far","cap":"115/13","first":{"turns":[-1,6,-20,55,-128,128],"a":4.789244186046512,"b":3.6321463178294575},"second":{"turns":[-3,12,-36,94,-128,128],"a":0.05184108527131783,"b":34.72892441860465},"p":0.9677096607367998,"exact":"286294/295847","fixed":5.890140503875969,"mirror":5.890140503875969,"specialist":5.160450861412457,"optimum":4.636271832695944},
+{"n":128,"scenario":"left-right","cap":"115/13","first":{"turns":[1,-6,19,-52,128,-128],"a":77.15625,"b":0.0},"second":{"turns":[-1,6,-19,52,-128,128],"a":0.0,"b":77.15625},"p":0.5,"exact":"1/2","fixed":77.15625,"mirror":38.578125,"specialist":38.578125,"optimum":38.578125}
+]/* experiment data */;
+const el=id=>document.getElementById(id);
+const put=(id,s)=>el(id).textContent=s;
+const fmt=x=>x.toFixed(3);
+let zh=navigator.language.startsWith('zh'), row, p;
+const t=(en,tw)=>zh?tw:en;
+const radii=[...new Set(data.map(r=>r.n))];
+for(const n of radii) el('radius').add(new Option(n,n));
+el('radius').value=64;
+function load(){
+  row=data.find(r=>r.n===Number(el('radius').value)&&r.scenario===el('scenario').value);
+  p=row.p;
+  render();
+}
+function render(){
+  document.documentElement.lang=zh?'zh-Hant':'en';
+  put('language',t('繁體中文','English'));
+  put('title',t('When the search forecast is wrong','當搜尋預測出錯'));
+  put('lead',t('Pick a route before you know which forecast is right. How many extra steps will you take compared with someone who knows the true distribution?',
+    '出發前只能先選好路徑。如果對手知道目標的真實分布，你平均會比他多走幾步？'));
+  put('case',t('Uncertainty','不確定因素'));
+  el('scenario').options[0].text=t('Near or far','距離遠近');
+  el('scenario').options[1].text=t('Left or right','左右方向');
+  put('size',t('Sites per side','每側位置數'));
+  put('chartTitle',t('Expected extra steps by forecast','兩種分布各自多走的平均步數'));
+  put('worst',t('Larger expected penalty','兩種分布中較高的平均代價'));
+  put('bench',t('Worst regret in steps','各策略的最壞平均代價（步）'));
+  put('reset',t('Use optimum','套用最優機率'));
+  put('zero',t('Always route 2','只走路徑 2'));
+  put('full',t('Always route 1','只走路徑 1'));
+  const dist=row.scenario==='near-far';
+  put('hint',dist?t('At distance d, near weights each site by n + 1 − d and far by d. Both sides are equally likely.',
+    '近距離分布給每個位置的權重是 n + 1 − d，遠距離分布則是 d。n 是每側位置數，d 是距離。左右等機率。'):
+    t('One forecast puts 80% of targets on the left. The other puts 80% on the right. Distance is uniform.',
+    '一種分布下目標在左側的機率為 80%，另一種則有 80% 在右側。每側的距離機率均等。'));
+  const route=k=>'0 → '+row[k].turns.join(' → ');
+  put('turns',t('Turning points','轉折位置')+'\n① '+route('first')+'\n② '+route('second'));
+  put('guarantee',t('Every route stays within ','每條路徑的行走步數都不超過直線距離的 ')+row.cap+
+    t(' times direct distance. Optimal probability of route 1 is ',' 倍。路徑 1 的最優機率是 ')+row.exact+t('.','。'));
+  put('finding',!dist?t('A fair coin between a uniform solution and its reflection already achieves the optimum.',
+    '均勻分布的最優路徑與其左右鏡像各選一半，就能達到最優。'):row.optimum===0?
+    t('One route is optimal under both forecasts.','同一條路徑就能同時達到兩種分布的最優值。'):
+    t('Flipping left and right cannot change travel costs under these symmetric forecasts.',
+      '兩種距離分布都左右對稱，單純翻轉方向不會改變平均代價。'));
+  put('note',t('The route is drawn once before departure. The forecast is fixed independently of this draw.',
+    '出發前只抽一次路徑。目標分布在抽選前已決定，不能根據抽選結果變更。'));
+  put('method',t('Methods and data','方法與資料'));
+  el('table').replaceChildren();
+  for(const [label,key] of [[t('Fixed uniform','固定走均勻分布的最優路徑'),'fixed'],[t('Random reflection','隨機翻轉方向'),'mirror'],
+    [t('Mix two specialists','混合各分布的最優路徑'),'specialist'],[t('Optimal mixture','最優混合策略'),'optimum']]){
+    const tr=el('table').insertRow();
+    tr.insertCell().textContent=label;
+    tr.insertCell().textContent=fmt(row[key]);
+  }
+  el('prob').disabled=row.optimum===0;
+  el('reset').disabled=el('prob').disabled;
+  draw();
+}
+function draw(){
+  const a=p*row.first.a+(1-p)*row.second.a,b=p*row.first.b+(1-p)*row.second.b;
+  const worst=Math.max(a,b), dist=row.scenario==='near-far';
+  el('prob').value=Math.round(p*10000);
+  el('prob').setAttribute('aria-valuetext',(p*100).toFixed(2)+'%');
+  put('weight',t('Route 1 probability ','路徑 1 機率 ')+(p*100).toFixed(2)+'%');
+  put('a','● '+(dist?t('Near','近'):t('Left','左'))+'  '+fmt(a));
+  put('b','◆ '+(dist?t('Far','遠'):t('Right','右'))+'  '+fmt(b));
+  put('cost',fmt(worst));
+  put('difference',worst-row.optimum<1e-9?t('Optimal mixture','已達最優值'):
+    '+'+(worst-row.optimum).toFixed(5)+t(' above optimum',' 步，高於最優值'));
+  const svg=el('plot'),w=Math.max(210,svg.clientWidth),h=Math.min(255,w*.64+38);
+  svg.setAttribute('viewBox',[0,0,w,h].join(' '));
+  const top=Math.ceil(Math.max(row.first.a,row.first.b,row.second.a,row.second.b,1)*2.5)/2.5;
+  const x=v=>34+(w-44)*v,y=v=>h-28-(h-42)*v/top;
+  let parts=[];
+  for(let i=0;i<=4;i++){
+    const v=top*i/4;
+    parts.push(`<path d="M34 ${y(v)}H${w-10}" stroke="#d8e5f1"/><text x="26" y="${y(v)+4}" text-anchor="end">${+v.toFixed(1)}</text>`);
+  }
+  for(const u of [0,.25,.5,.75,1])parts.push(`<text x="${x(u)}" y="${h-6}" text-anchor="${u===1?'end':'middle'}">${100*u}%</text>`);
+  parts.push(`<path d="M${x(row.p)} 8V${y(0)}" stroke="#006759" stroke-dasharray="3 4" stroke-width="2"/>
+    <path d="M${x(p)} 8V${y(0)}" stroke="#163655" opacity=".6"/>
+    <path d="M34 ${y(row.second.a)}L${x(1)} ${y(row.first.a)}" stroke="#145ed0" stroke-width="3"/>
+    <path d="M34 ${y(row.second.b)}L${x(1)} ${y(row.first.b)}" stroke="#b43a5e" stroke-width="3" stroke-dasharray="7 4"/>
+    <circle cx="${x(p)}" cy="${y(a)}" r="7" fill="#145ed0" stroke="white"/>
+    <path d="M${x(p)} ${y(b)-5}l5 5 -5 5 -5 -5Z" fill="#b43a5e" stroke="white"/>`);
+  svg.innerHTML='<g font-size="12" fill="#435e77">'+parts.join('')+'</g>';
+}
+el('language').onclick=()=>{zh=!zh;render()};
+el('prob').oninput=e=>{p=Number(e.target.value)/10000;draw()};
+el('reset').onclick=()=>{p=row.p;draw()};
+el('radius').onchange=el('scenario').onchange=load;
+window.addEventListener('resize',draw);
+load();
+</script>
+</html>

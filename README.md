@@ -8,6 +8,14 @@ At **n = 64**, alternating excursions of length 1, 2, 4, 8, … capped at 64 tak
 
 The left panel uses a log scale. The right panel enlarges the shaded region. Each green point represents a distinct efficient combination of average and worst-case performance. The dotted line marks the maximum ratio observed for doubling.
 
+## What if the forecast is wrong?
+
+The [distribution-shift study](SHIFT.md) tests 20 settings under the same travel cap. At radius 64, uncertainty about distance costs a fixed uniform schedule up to **2.664 extra steps** over a schedule that knows the distribution. A certified randomized policy cuts that penalty to **1.503 steps**. For left–right uncertainty, flipping a uniform solution with a fair coin already attains the optimum.
+
+[Interactive chart in English and 繁體中文](explorer.html) · [Exact policy certificates](shift.csv) · [Reproduction checks](https://github.com/nrps9909/line-search-frontier/actions/workflows/reproduce.yml)
+
+Download the HTML and open it locally. The chart works offline.
+
 ## Try the schedule
 
 For n = 64 the exact schedule visits turning points **−2, +9, −25, +64, −64**, stopping upon discovery. A target at +1 costs five steps. The hardest relative case is at −26, reached after 226 steps, or 113/13 times the direct distance. The standard doubling maximum is 287/33.
@@ -61,7 +69,7 @@ An independent unit-step simulator checks **17,576** balanced discovery orders f
 
 ## Scope and background
 
-This is an independent, AI-assisted computational study by Ting-An Chen. All instances are synthetic. The study uses a known finite bound, perfect detection, no turn penalty and deterministic strategies. The improvement is specific to this model and these baselines. It gives no guarantee for noisy observations, unknown bounds or randomized strategies. A next experiment would test robustness to a misspecified target distribution.
+This is an independent, AI-assisted computational study by Ting-An Chen. All instances are synthetic. The uniform study uses a known finite bound, perfect detection, no turn penalty and deterministic strategies. The improvement is specific to this model and these baselines. The follow-up allows a random choice between routes. Both studies assume perfect observations and a known distance bound.
 
 For background on worst-case guarantees with bounded target distance, see Bose, De Carufel and Durocher, [Revisiting the Problem of Searching on a Line](https://arxiv.org/abs/1310.1048). This repository studies a discrete mean-cost objective under a ratio constraint. It makes no claim of theoretical novelty or peer review.
 

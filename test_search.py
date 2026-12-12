@@ -8,7 +8,7 @@ from pathlib import Path
 from search import doubling, evaluate, frontier, optimize
 
 
-def walk(path):
+def arrivals(path):
     pos = 0
     seen = {0}
     times = {}
@@ -20,6 +20,11 @@ def walk(path):
             t += 1
         times[pos] = t
         seen.add(pos)
+    return times
+
+
+def walk(path):
+    times = arrivals(path)
     return sum(times.values()), max(Fraction(t, abs(x)) for x, t in times.items())
 
 
