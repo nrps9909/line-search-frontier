@@ -30,6 +30,34 @@ def feasible(n, cap):
 
 
 class RobustTests(unittest.TestCase):
+    def test_weighted_deadline_boundaries(self):
+        # Enumerate by unit steps, including deadlines at zero-mass sites.
+        paths = list(feasible(4, 100))
+        ratios = {path: worst(path) for path in paths}
+        for weights in [(0, 0, 0, 3, 1, 0, 0, 0), (5, 0, 2, 7, 5, 0, 2, 7)]:
+            costs = {path: score(path, weights) for path in paths}
+            for cap in sorted(set(ratios.values())):
+                for strict in (False, True):
+                    with self.subTest(weights=weights, cap=cap, strict=strict):
+                        valid = [p for p, r in ratios.items()
+                                 if r < cap or (not strict and r == cap)]
+                        result = optimize(4, cap, strict=strict, weights=weights)
+                        if not valid:
+                            self.assertIsNone(result)
+                            continue
+                        self.assertIn(result.path, valid)
+                        self.assertEqual(result.mean, min(costs[p] for p in valid))
+                        self.assertEqual(result.mean, costs[result.path])
+
+    def test_weighted_witness_ties(self):
+        # Equal charged costs can hide different arrival sums while mass
+        # remains. With zero remaining mass the earlier prefix wins a tie.
+        for weights, path in [((2, 0, 1, 1, 2, 2), 'LRRRLL'),
+                              ((0, 2, 0, 1, 0, 0), 'LLRRLR')]:
+            result = optimize(3, 7, weights=weights)
+            self.assertEqual(result.path, path)
+            self.assertEqual(result.mean, score(path, weights))
+
     def test_exhaustive_games(self):
         # Directly check every pure path against the lower bound. This avoids
         # relying on the optimizer for the adversary's best response.

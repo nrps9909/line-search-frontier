@@ -1,5 +1,6 @@
 """Exact mean/worst-case trade-offs for bounded discrete line search."""
 from fractions import Fraction
+from itertools import accumulate
 from typing import NamedTuple
 
 
@@ -87,14 +88,18 @@ def optimize(n, bound, *, strict=False, weights=None):
     p, q = bound.numerator, bound.denominator
     # Each deadline is integral. Subtract one before division for a strict cap.
     deadlines = [(d * p - int(strict)) // q for d in range(1, n + 1)]
+    prefix = list(accumulate(masses, initial=0))
     symmetric = masses[:n] == masses[n:]
     # Layer number k gives l+r. Group by (left radius, current side).
-    # Within each group store elapsed time -> (sum of arrivals, witness).
+    # Charge each step to all undiscovered sites, including the next discovery.
+    # Thus each site's mass pays exactly for its eventual arrival time.
+    # Store elapsed time -> (cost already charged, witness).
     layer = {(0, 'R'): {0: (0, '')}}
     for k in range(2 * n):
         following = {}
         for (left, last), entries in layer.items():
             right = k - left
+            remaining = (prefix[n] - prefix[left]) + (prefix[-1] - prefix[n + right])
             # Build the two possible transitions once per interval. Reject
             # a move if even turning back immediately afterwards would miss
             # the deadline on the other side.
@@ -106,20 +111,21 @@ def optimize(n, bound, *, strict=False, weights=None):
                 limit = deadlines[radius]
                 if other < n:
                     limit = min(limit, deadlines[other] - (k + 2))
-                weight = masses[radius if side == 'L' else n + radius]
-                moves.append((side, travel, limit, weight))
+                moves.append((side, travel, limit, travel * remaining))
             best = None
             for time, (cost, path) in sorted(entries.items()):
-                if best is not None and cost >= best:
-                    continue  # An earlier and no more costly prefix dominates.
+                # An earlier prefix can replay any feasible suffix at the same
+                # extra cost. Keep ties while mass remains to preserve witnesses.
+                if best is not None and (cost > best or (remaining == 0 and cost == best)):
+                    continue
                 best = cost
-                for side, travel, limit, weight in moves:
+                for side, travel, limit, charge in moves:
                     arrival = time + travel
                     if arrival > limit:
                         continue
                     key = (left + (side == 'L'), side)
                     group = following.setdefault(key, {})
-                    item = (cost + arrival * weight, path + side)
+                    item = (cost + charge, path + side)
                     if arrival not in group or item < group[arrival]:
                         group[arrival] = item
         if not following:

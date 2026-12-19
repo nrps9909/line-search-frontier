@@ -50,10 +50,18 @@ The objective is the mean first arrival over all 2n sites. The constraint is the
 ## Why the solver is exact
 
 1. Before discovery the only observation is absence. A deterministic policy therefore has a fixed order of discoveries. Visited sites form an interval. Any detour between discoveries can be removed without delaying any arrival.
-2. After k discoveries, expanding on the same side costs one step. Switching sides costs k + 1. Track the left and right extents, current side, elapsed time and sum of arrivals. Reject a transition as soon as its new arrival violates the ratio cap.
-3. With the same interval and side, a prefix that is earlier and has no higher sum can follow every remaining decision of a slower, costlier prefix. Keep only undominated time and sum pairs. Minimize the final sum using integer comparisons.
+2. After k discoveries, expanding on the same side costs one step. Switching sides costs k + 1. Reject a transition if it misses a deadline. Charge each step to every site still waiting at the start of that step. A site reached at time t contributes its mass exactly t times, giving the weighted arrival sum at completion.
+3. For the same interval and current side, two prefixes have the same remaining mass M. Their charged costs are each the sum of weighted arrivals so far plus elapsed time times M. Any common suffix adds identical charges to both. An earlier prefix can meet every deadline the later one can, so it eliminates the later prefix whenever its charged cost is lower. This works even when its arrival sum so far is higher. We retain equal charges while M is positive to preserve the existing choice of route among tied optima. When M is zero, the earlier prefix wins a tie and all remaining deadlines still apply.
 4. A sweep attains the unconstrained minimum mean. To see this, the base cost is one per discovery, and each side change after k discoveries adds k(2n − k) to the sum. Each of the n² pairs of opposite-side discoveries straddles at least one change. A sweep counts each pair once. Its ratio 2n + 1 therefore suffices for the initial solve.
 5. Solve again with a strict bound below the returned ratio. If the mean stays equal, drop the previous point. Otherwise the previous point is efficient. Repeat until infeasible. The finite set of ratios shrinks at every iteration.
+
+### Measuring the pruning effect
+
+For `list(frontier(64))`, charging for waiting reduces feasible transitions inserted or compared in the next layer from 940,145 at commit `13f2281` to 557,214. All 54 points and their discovery orders are identical. To replicate the count in either revision, profile just the enumeration and read the call count for the dictionary `setdefault` method used once per feasible transition.
+
+```sh
+python3 -c 'import cProfile, search; cProfile.run("list(search.frontier(64))")' | grep setdefault
+```
 
 ## Reproduction
 
